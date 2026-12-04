@@ -230,4 +230,8 @@ ALTER TABLE "SubscriptionPayment"
         CHECK ("amountUsd" = "unitPriceUsd" * "periodCount"),
     ADD CONSTRAINT "SubscriptionPayment_period_dates_check" CHECK ("periodStart" < "periodEnd");
 
+ALTER TABLE "Business"
+    ALTER COLUMN "registrationOption" DROP DEFAULT,
+    ALTER COLUMN "registrationSource" DROP DEFAULT;
+
 COMMIT;

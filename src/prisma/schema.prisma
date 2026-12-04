@@ -8,21 +8,38 @@ datasource db {
 }
 
 model Business {
-  id             String         @id @default(uuid())
-  name           String         @unique @db.VarChar(100)
-  exchangeRate   Decimal        @db.Decimal(10, 4)
-  timezone       String
-  createdAt      DateTime       @default(now())
-  slug           String         @unique @db.VarChar(60)
-  orders         DiningOrder[]
-  tables         DiningTable[]
-  menuCategories MenuCategory[]
-  menuItems      MenuItem[]
-  mcpTokens      McpToken[]
-  oauthCodes     OAuthCode[]
-  submissions    Submission[]
-  tableSessions  TableSession[]
-  users          User[]
+  id                  String                @id @default(uuid())
+  name                String                @unique @db.VarChar(100)
+  exchangeRate        Decimal               @db.Decimal(10, 4)
+  timezone            String
+  createdAt           DateTime              @default(now())
+  slug                String                @unique @db.VarChar(60)
+  orders              DiningOrder[]
+  tables              DiningTable[]
+  menuCategories      MenuCategory[]
+  menuItems           MenuItem[]
+  mcpTokens           McpToken[]
+  oauthCodes          OAuthCode[]
+  submissions         Submission[]
+  tableSessions       TableSession[]
+  users               User[]
+  registrationStatus  RegistrationStatus    @default(PENDING)
+  registrationSource  RegistrationSource    
+  registrationOption  RegistrationOption    
+  trialUsedAt         DateTime?
+  approvedAt          DateTime?
+  approvedById        String?
+  rejectionReason     String?
+  isSuspended         Boolean               @default(false)
+  suspendedAt         DateTime?
+  suspensionReason    String?
+  updatedAt           DateTime              @default(now()) @updatedAt
+  approvedBy          PlatformUser?         @relation(fields: [approvedById], references: [id], onDelete: Restrict)
+  subscription        Subscription?
+  subscriptionPrices  SubscriptionPricing[]
+  platformAuditEvents PlatformAuditEvent[]
+  @@index([registrationStatus])
+  @@index([isSuspended])
 }
 
 model User {
@@ -34,6 +51,7 @@ model User {
   role                   UserRole
   isActive               Boolean    @default(true)
   isVerified             Boolean    @default(false)
+  passwordSetupRequired  Boolean    @default(false)
   createdAt              DateTime   @default(now())
   lastLogin              DateTime?
   refreshToken           String?
@@ -49,6 +67,94 @@ model User {
   @@index([email])
   @@index([refreshTokenExpiresAt])
   @@index([resetPasswordExpiresAt])
+}
+
+model PlatformUser {
+  id                    String                @id @default(uuid())
+  name                  String
+  email                 String                @unique
+  passwordHash          String
+  isVerified            Boolean               @default(false)
+  isActive              Boolean               @default(true)
+  refreshTokenHash      String?
+  refreshTokenExpiresAt DateTime?
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  approvedBusinesses    Business[]
+  recordedPayments      SubscriptionPayment[]
+  auditEvents           PlatformAuditEvent[]
+}
+
+model Subscription {
+  id                 String                @id @default(uuid())
+  businessId         String                @unique
+  status             SubscriptionStatus    @default(INACTIVE)
+  billingCycle       BillingCycle?
+  trialDays          Int?
+  trialStartedAt     DateTime?
+  trialEndsAt        DateTime?
+  currentPeriodStart DateTime?
+  currentPeriodEnd   DateTime?
+  billingAnchorAt    DateTime?
+  currentPriceUsd    Decimal?              @db.Decimal(12, 2)
+  cancelledAt        DateTime?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+  business           Business              @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  payments           SubscriptionPayment[]
+  @@index([status, currentPeriodEnd])
+}
+
+model SubscriptionPricing {
+  id           String       @id @default(uuid())
+  businessId   String
+  billingCycle BillingCycle
+  priceUsd     Decimal      @db.Decimal(12, 2)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  business     Business     @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  @@unique([businessId, billingCycle])
+}
+
+model SubscriptionPayment {
+  id             String                    @id @default(uuid())
+  subscriptionId String
+  recordedById   String
+  amountUsd      Decimal                   @db.Decimal(12, 2)
+  unitPriceUsd   Decimal                   @db.Decimal(12, 2)
+  billingCycle   BillingCycle
+  periodCount    Int                       @default(1)
+  paymentMethod  SubscriptionPaymentMethod
+  paidAt         DateTime
+  periodStart    DateTime
+  periodEnd      DateTime
+  reference      String?
+  notes          String?
+  idempotencyKey String                    @unique
+  requestHash    String
+  createdAt      DateTime                  @default(now())
+  subscription   Subscription              @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  recordedBy     PlatformUser              @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+  @@index([subscriptionId, paidAt])
+  @@index([paidAt])
+}
+
+model PlatformAuditEvent {
+  id         String       @id @default(uuid())
+  actorId    String
+  businessId String?
+  action     AuditAction
+  entityType String
+  entityId   String?
+  before     Json?
+  after      Json?
+  reason     String?
+  createdAt  DateTime     @default(now())
+  actor      PlatformUser @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  business   Business?    @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  @@index([businessId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
 }
 
 model McpToken {
@@ -300,3 +406,57 @@ enum GuestSessionStatus {
   REJECTED
 }
 
+enum RegistrationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum RegistrationSource {
+  PUBLIC
+  MANUAL
+}
+
+enum RegistrationOption {
+  FREE_TRIAL
+  MONTHLY
+  YEARLY
+}
+
+enum SubscriptionStatus {
+  INACTIVE
+  TRIAL
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum BillingCycle {
+  MONTHLY
+  YEARLY
+}
+
+enum SubscriptionPaymentMethod {
+  CASH
+  BANK_TRANSFER
+  OTHER
+}
+
+enum AuditAction {
+  BUSINESS_CREATED
+  BUSINESS_UPDATED
+  BUSINESS_APPROVED
+  BUSINESS_REJECTED
+  BUSINESS_SUSPENDED
+  BUSINESS_REACTIVATED
+  TRIAL_CONFIGURED
+  TRIAL_ACTIVATED
+  SUBSCRIPTION_ACTIVATED
+  SUBSCRIPTION_RENEWED
+  SUBSCRIPTION_CANCELLED
+  PRICE_UPDATED
+  BILLING_CYCLE_CHANGED
+  PAYMENT_RECORDED
+  OWNER_PASSWORD_RESET
+  OWNER_INVITATION_REISSUED
+}

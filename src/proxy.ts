@@ -46,6 +46,14 @@ const guestApiRoutes = [
   "/api/guest-sessions/me"
 ];
 
+const platformAuthPostPaths = new Set([
+  "/api/platform/auth/login",
+  "/api/platform/auth/verify-email",
+  "/api/platform/auth/resend-verification",
+  "/api/platform/auth/refresh",
+  "/api/platform/auth/logout",
+]);
+
 // ─────────────────────────────────────────────
 // Helpers
 // ─────────────────────────────────────────────
@@ -89,6 +97,10 @@ export async function proxy(req: NextRequest) {
     const requestHeaders = new Headers(req.headers);
     for (const header of IDENTITY_HEADERS) requestHeaders.delete(header);
 
+    // Platform auth handlers check their own credentials and cookies.
+    if (req.method === "POST" && platformAuthPostPaths.has(currentPath)) {
+      return NextResponse.next({ request: { headers: requestHeaders } });
+    }
     // 1. Skip public API routes
     if (isPublicApi(currentPath)) {
       return NextResponse.next({ request: { headers: requestHeaders } });

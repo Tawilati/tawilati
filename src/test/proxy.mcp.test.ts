@@ -10,6 +10,34 @@ import { proxy } from "@/proxy";
 // No staff cookie on any of these requests.
 const send = (path: string) => proxy(new NextRequest(`http://localhost${path}`, { method: "POST" }));
 
+describe("proxy and platform authentication", () => {
+  it.each(["login", "verify-email", "resend-verification", "refresh", "logout"])(
+    "forwards POST /api/platform/auth/%s without a staff session",
+    async (operation) => {
+      const response = await proxy(new NextRequest(`http://localhost/api/platform/auth/${operation}`, {
+        method: "POST",
+        headers: { "x-user-id": "forged", "x-user-role": "OWNER", "x-business-id": "forged" },
+      }));
+
+      expect(response.headers.get("x-middleware-next")).toBe("1");
+      expect(response.headers.get("x-middleware-request-x-user-id")).toBeNull();
+      expect(response.headers.get("x-middleware-request-x-user-role")).toBeNull();
+      expect(response.headers.get("x-middleware-request-x-business-id")).toBeNull();
+    },
+  );
+
+  it.each([
+    ["GET", "/api/platform/auth/login"],
+    ["POST", "/api/platform/auth/login/extra"],
+    ["POST", "/api/platform/businesses"],
+  ])("keeps %s %s outside the handoff", async (method, path) => {
+    const response = await proxy(new NextRequest(`http://localhost${path}`, { method }));
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get("x-middleware-next")).toBeNull();
+  });
+});
+
 describe("proxy and the MCP endpoint", () => {
   it("lets /api/mcp through without a staff cookie (the route checks its own token)", async () => {
     const response = await send("/api/mcp");

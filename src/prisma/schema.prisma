@@ -23,9 +23,10 @@ model Business {
   submissions         Submission[]
   tableSessions       TableSession[]
   users               User[]
-  registrationStatus  RegistrationStatus    @default(PENDING)
-  registrationSource  RegistrationSource    
-  registrationOption  RegistrationOption    
+  registrationStatus  RegistrationStatus    @default(APPROVED)
+  registrationSource  RegistrationSource    @default(PUBLIC)
+
+  registrationOption  RegistrationOption  @default(FREE_TRIAL)    
   trialUsedAt         DateTime?
   approvedAt          DateTime?
   approvedById        String?
